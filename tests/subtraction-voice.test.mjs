@@ -167,6 +167,7 @@ test('退位减法朗读省略被减数十位的 1，保留个位、减数与答
     seenDefault.add(key);
     const front = expectedFront(entry.left, entry.right);
     const answer = digitsOf(entry.answer);
+    const full = front.concat(answer);
     const label = key + '：';
     assert.equal(entry.answer, entry.left - entry.right, label + '答案应与题面一致');
     assert.deepEqual(entry.front, front, label + '出题自动朗读');
@@ -174,7 +175,7 @@ test('退位减法朗读省略被减数十位的 1，保留个位、减数与答
     assert.equal(entry.q, front.join(' '), label + '重听按钮的题目朗读文本');
     assert.equal(entry.a, answer, label + '重听按钮的答案朗读文本');
     assert.deepEqual(entry.reveal, [answer], label + '默认翻面只读答案');
-    assert.deepEqual(entry.revealManual, [answer], label + '默认翻面后手动重听');
+    assert.deepEqual(entry.revealManual, full, label + '默认翻面后手动重听应读完整题目和答案');
   }
   assert.equal(seenDefault.size, 36, '第一轮应覆盖全部 36 张退位减法卡');
 

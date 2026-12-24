@@ -1252,7 +1252,9 @@
     if (!state.settings.voice) return;
     var c = currentCard();
     if (!c) return;
-    VOICE.play(session.flipped ? revealParts(c) : sayParts(c));
+    /* 手动重听始终跟着当前卡面：没翻面只读题目，已翻面读完整题目和答案；
+       「翻面朗读」设置只控制翻面那一刻的自动朗读。 */
+    VOICE.play(session.flipped ? cardParts(c, true) : sayParts(c));
   }
   function speakCardById(id) {
     if (!state.settings.voice) return;
@@ -1776,7 +1778,7 @@
           '<div class="setting-row" style="display:block">' +
             '<div class="setting-label" style="margin-bottom:8px">翻面朗读</div>' +
             '<div class="seg" style="margin:0" role="group" aria-label="翻面朗读">' + revealBtn('answer', '只读答案') + revealBtn('full', '题目和答案') + '</div>' +
-            '<p class="setting-desc" style="margin:6px 0 0">' + (revealSpeak === 'answer' ? '例如 11 × 3：翻面只念「三三」，不再重读题目。' : '例如 11 × 3：翻面重读「一一 · 三 · 三三」。') + '</p>' +
+            '<p class="setting-desc" style="margin:6px 0 0">' + (revealSpeak === 'answer' ? '例如 11 × 3：翻面自动只念「三三」。点卡片上的喇叭重听，会连题目一起读「一一 · 三 · 三三」。' : '例如 11 × 3：翻面自动重读「一一 · 三 · 三三」。点喇叭重听也同样完整朗读。') + '</p>' +
           '</div>' +
           '<div class="setting-row" style="display:block;border-bottom:0;padding-bottom:0">' +
             '<div class="setting-label" style="margin-bottom:8px">语速</div>' +
@@ -1816,7 +1818,7 @@
           '<li><b>凭第一反应。</b>想不起来就翻面对答案，然后按「没想起」。</li>' +
           '<li><b>错了就再来。</b>没想起的卡会在这轮反复出现，直到你能一眼报出。</li>' +
         '</ol>' +
-        '<p class="note">数字会逐位读出来：13 × 7 读作「一三 · 七」，翻面后只读答案「九一」。想连题目一起重读，可以在设置的「翻面朗读」里切换。跟着默念就行，不想听可以在设置里关掉。</p>' +
+        '<p class="note">数字会逐位读出来：13 × 7 读作「一三 · 七」，翻面后自动只读答案「九一」，点卡片上的喇叭重听会连题目一起读。想连翻面自动朗读也带上题目，可以在设置的「翻面朗读」里切换。跟着默念就行，不想听可以在设置里关掉。</p>' +
         '<p class="note">目标是 1 秒内脱口而出。慢，就是在算。</p>' +
         '<div class="actions"><button class="btn primary" data-action="guide-start">开始练习</button></div>' +
       '</div>';
