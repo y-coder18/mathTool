@@ -687,7 +687,7 @@
   function blankState() {
     return {
       v: 2,
-      settings: { newPerDay: 20, theme: 'auto', voice: true, autoSpeak: true, rate: 1, studyMode: 'mixed', seqMode: 'plan' },
+      settings: { newPerDay: 20, theme: 'auto', voice: true, autoSpeak: true, rate: 1, revealSpeak: 'answer', studyMode: 'mixed', seqMode: 'plan' },
       flags: {},
       cards: {},
       days: {},
@@ -708,6 +708,7 @@
     if (typeof st.voice === 'boolean') s.settings.voice = st.voice;
     if (typeof st.autoSpeak === 'boolean') s.settings.autoSpeak = st.autoSpeak;
     if (st.rate === 0.85 || st.rate === 1 || st.rate === 1.15) s.settings.rate = st.rate;
+    if (st.revealSpeak === 'answer' || st.revealSpeak === 'full') s.settings.revealSpeak = st.revealSpeak;
     if (st.studyMode === 'mixed' || st.studyMode === 'seq') s.settings.studyMode = st.studyMode;
     if (st.seqMode === 'plan' || st.seqMode === 'whole') s.settings.seqMode = st.seqMode;
     if (raw.flags && typeof raw.flags === 'object') {
@@ -1061,17 +1062,21 @@
   function currentCard() {
     return session && session.queue.length ? CARD_BY_ID[session.queue[0]] : null;
   }
+  /* 翻面后读什么：默认只读答案（更快）；也可以在设置里选「题目和答案」连题一起重读 */
+  function revealParts(c) {
+    return state.settings.revealSpeak === 'full' ? cardParts(c, true) : [sayAnswerText(c)];
+  }
   function autoSay(withAnswer) {
     if (!state.settings.voice || !state.settings.autoSpeak) return;
     var c = currentCard();
     if (!c) return;
-    VOICE.play(cardParts(c, withAnswer));
+    VOICE.play(withAnswer ? revealParts(c) : sayParts(c));
   }
   function speakCurrentCard() {
     if (!state.settings.voice) return;
     var c = currentCard();
     if (!c) return;
-    VOICE.play(cardParts(c, session.flipped));
+    VOICE.play(session.flipped ? revealParts(c) : sayParts(c));
   }
   function speakCardById(id) {
     if (!state.settings.voice) return;
@@ -1546,11 +1551,15 @@
     var all = counts('all');
     var today = getDay(ymd());
     var st = streak();
+    var revealSpeak = state.settings.revealSpeak === 'full' ? 'full' : 'answer';
     function themeBtn(v, label) {
       return '<button class="' + (theme === v ? 'active' : '') + '" data-action="theme" data-theme="' + v + '">' + label + '</button>';
     }
     function rateBtn(v, label) {
       return '<button class="' + (state.settings.rate === v ? 'active' : '') + '" data-action="voice-rate" data-rate="' + v + '">' + label + '</button>';
+    }
+    function revealBtn(v, label) {
+      return '<button class="' + (revealSpeak === v ? 'active' : '') + '" data-action="reveal-speak" data-mode="' + v + '" aria-pressed="' + (revealSpeak === v ? 'true' : 'false') + '">' + label + '</button>';
     }
 
     return '' +
@@ -1577,15 +1586,20 @@
             '<button class="switch" role="switch" aria-checked="' + (state.settings.voice ? 'true' : 'false') + '" data-action="toggle-voice" aria-label="朗读"></button>' +
           '</div>' +
           '<div class="setting-row">' +
-            '<div><div class="setting-label">自动朗读</div><div class="setting-desc">出题读数字，翻面连答案重读</div></div>' +
+            '<div><div class="setting-label">自动朗读</div><div class="setting-desc">出题读数字，翻面按下面的「翻面朗读」设置来读</div></div>' +
             '<button class="switch" role="switch" aria-checked="' + (state.settings.autoSpeak ? 'true' : 'false') + '" data-action="toggle-auto" aria-label="自动朗读"' + (state.settings.voice ? '' : ' disabled') + '></button>' +
+          '</div>' +
+          '<div class="setting-row" style="display:block">' +
+            '<div class="setting-label" style="margin-bottom:8px">翻面朗读</div>' +
+            '<div class="seg" style="margin:0" role="group" aria-label="翻面朗读">' + revealBtn('answer', '只读答案') + revealBtn('full', '题目和答案') + '</div>' +
+            '<p class="setting-desc" style="margin:6px 0 0">' + (revealSpeak === 'answer' ? '例如 11 × 3：翻面只念「三三」，不再重读题目。' : '例如 11 × 3：翻面重读「一一 · 三 · 三三」。') + '</p>' +
           '</div>' +
           '<div class="setting-row" style="display:block;border-bottom:0;padding-bottom:0">' +
             '<div class="setting-label" style="margin-bottom:8px">语速</div>' +
             '<div class="seg" style="margin:0">' + rateBtn(0.85, '慢') + rateBtn(1, '正常') + rateBtn(1.15, '快') + '</div>' +
             '<button class="btn ghost sm" data-action="voice-test" style="width:100%;margin-top:10px"' + (state.settings.voice ? '' : ' disabled') + '>试听「一二 · 三 · 三六」</button>' +
           '</div>' +
-          '<p class="note">小晓音色，数字逐位读，整体按速算节奏加快；组与组之间只留很短停顿。关闭朗读后，速查表和错题本的点读也会静音。</p>' +
+          '<p class="note">小晓音色，数字逐位读，整体按速算节奏加快；组与组之间只留很短停顿。翻面后默认只读答案，选「题目和答案」会连题一起重读；关闭朗读后，速查表和错题本的点读也会静音。</p>' +
         '</section>' +
         '<section class="panel">' +
           '<h2>学习数据</h2>' +
@@ -1621,7 +1635,7 @@
           '<li><b>凭第一反应。</b>想不起来就翻面对答案，然后按「没想起」。</li>' +
           '<li><b>错了就再来。</b>没想起的卡会在这轮反复出现，直到你能一眼报出。</li>' +
         '</ol>' +
-        '<p class="note">数字会逐位读出来：13 × 7 读作「一三 · 七」，翻面后连起来再读「一三 · 七 · 九一」。跟着默念就行，不想听可以在设置里关掉。</p>' +
+        '<p class="note">数字会逐位读出来：13 × 7 读作「一三 · 七」，翻面后只读答案「九一」。想连题目一起重读，可以在设置的「翻面朗读」里切换。跟着默念就行，不想听可以在设置里关掉。</p>' +
         '<p class="note">目标是 1 秒内脱口而出。慢，就是在算。</p>' +
         '<div class="actions"><button class="btn primary" data-action="guide-start">开始练习</button></div>' +
       '</div>';
@@ -1927,6 +1941,13 @@
       state.settings.autoSpeak = !state.settings.autoSpeak;
       el.setAttribute('aria-checked', state.settings.autoSpeak ? 'true' : 'false');
       save();
+    } else if (action === 'reveal-speak') {
+      var rs = el.getAttribute('data-mode');
+      if (rs === 'answer' || rs === 'full') {
+        state.settings.revealSpeak = rs;
+        save();
+        render(true);
+      }
     } else if (action === 'voice-rate') {
       var vr = parseFloat(el.getAttribute('data-rate'));
       if (vr === 0.85 || vr === 1 || vr === 1.15) {
