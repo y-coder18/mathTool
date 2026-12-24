@@ -183,6 +183,14 @@
     opacity: .65;
   }
 
+  /* 学习模式切换：主模式在上，顺序学习的两个入口在下 */
+  .mode-pick { margin: 0 0 11px; }
+  .mode-pick .seg.mode-seg { margin-bottom: 6px; }
+  .mode-pick .seg.mode-seg button { height: 36px; font-size: 13px; }
+  .mode-pick .seg.mode-seg.sub button { height: 31px; font-size: 12px; }
+  .mode-hint { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+  .panel .mode-pick { margin-bottom: 0; }
+
   .section-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 1px 10px; }
   .section-title h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
   .section-title > span { font-size: 12px; color: var(--muted); }
@@ -637,6 +645,9 @@
     return ids.filter(function (id) { return isEnabled(id); });
   }
   function enabledTotal() { return enabledIds('all').length; }
+  /* 整组通背的范围：所选卡组/全部范围内所有已启用的卡。
+     已学、已掌握、还没学的新卡都算，不受复习计划和新卡上限影响。 */
+  function wholeIds(scope) { return enabledIds(scope); }
   function applyFlag(id, on) {
     var c = CARD_BY_ID[id];
     if (!c) return;
@@ -676,7 +687,7 @@
   function blankState() {
     return {
       v: 2,
-      settings: { newPerDay: 20, theme: 'auto', voice: true, autoSpeak: true, rate: 1 },
+      settings: { newPerDay: 20, theme: 'auto', voice: true, autoSpeak: true, rate: 1, studyMode: 'mixed', seqMode: 'plan' },
       flags: {},
       cards: {},
       days: {},
@@ -697,6 +708,8 @@
     if (typeof st.voice === 'boolean') s.settings.voice = st.voice;
     if (typeof st.autoSpeak === 'boolean') s.settings.autoSpeak = st.autoSpeak;
     if (st.rate === 0.85 || st.rate === 1 || st.rate === 1.15) s.settings.rate = st.rate;
+    if (st.studyMode === 'mixed' || st.studyMode === 'seq') s.settings.studyMode = st.studyMode;
+    if (st.seqMode === 'plan' || st.seqMode === 'whole') s.settings.seqMode = st.seqMode;
     if (raw.flags && typeof raw.flags === 'object') {
       Object.keys(raw.flags).forEach(function (id) {
         var v = raw.flags[id];
@@ -786,6 +799,18 @@
     return arr;
   }
 
+  /* 卡表顺序：大九九 → 进位加法 → 退位减法，每一组内按生成顺序（和速查表一致） */
+  var CARD_ORDER = {};
+  CARDS.forEach(function (c, i) { CARD_ORDER[c.id] = i; });
+  function inCardOrder(ids) {
+    return ids.slice().sort(function (a, b) { return CARD_ORDER[a] - CARD_ORDER[b]; });
+  }
+  function currentOrder() {
+    return state.settings.studyMode === 'seq' ? 'seq' : 'mixed';
+  }
+  function isSeqMode() { return state.settings.studyMode === 'seq'; }
+  function isWholeMode() { return isSeqMode() && state.settings.seqMode === 'whole'; }
+
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
 
@@ -853,11 +878,14 @@
     return list;
   }
 
-  function buildQueue(scope, mode) {
-    if (mode === 'wrong') return shuffle(wrongIds(scope));
+  function buildQueue(scope, mode, order) {
+    var seq = order === 'seq';
+    /* 整组通背：整组所有已启用的卡按卡表顺序完整过一遍，不按学习进度筛选（不改 SRS） */
+    if (mode === 'whole') return inCardOrder(wholeIds(scope));
+    if (mode === 'wrong') return seq ? inCardOrder(wrongIds(scope)) : shuffle(wrongIds(scope));
     var day = todayNum();
     var ids = enabledIds(scope);
-    if (mode === 'drill') return shuffle(ids);
+    if (mode === 'drill') return seq ? inCardOrder(ids) : shuffle(ids);
 
     var due = [], fresh = [];
     for (var i = 0; i < ids.length; i++) {
@@ -871,14 +899,18 @@
       DECK_KEYS.forEach(function (k) {
         var allow = Math.max(0, state.settings.newPerDay - introducedToday(k, day));
         if (!allow) return;
-        var pool = shuffle(fresh.filter(function (id) { return CARD_BY_ID[id].deck === k; }));
+        var pool = fresh.filter(function (id) { return CARD_BY_ID[id].deck === k; });
+        if (!seq) shuffle(pool);
         picks = picks.concat(pool.slice(0, allow));
       });
     } else {
       var allow2 = Math.max(0, state.settings.newPerDay - introducedToday(scope, day));
-      picks = shuffle(fresh).slice(0, allow2);
+      var pool2 = fresh;
+      if (!seq) shuffle(pool2);
+      picks = pool2.slice(0, allow2);
     }
-    return shuffle(due.concat(picks));
+    /* 顺序学习：到期的复习和当天的新卡合在一起，按卡表顺序排队 */
+    return seq ? inCardOrder(due.concat(picks)) : shuffle(due.concat(picks));
   }
 
   function applyGrade(id, ok, day) {
@@ -1059,6 +1091,30 @@
   /* ============================================================
      六、页面
      ============================================================ */
+  /* 首页和设置页共用的学习模式开关：混合学习 / 顺序学习（按计划学 / 整组通背） */
+  function modePickerHTML() {
+    var seq = isSeqMode();
+    var seqMode = state.settings.seqMode === 'whole' ? 'whole' : 'plan';
+    var hint = !seq
+      ? '到期复习和当日新卡，打乱顺序出题。'
+      : (seqMode === 'plan'
+        ? '到期复习和当日新卡，按速查表顺序排；每日新卡上限和复习计划照常。'
+        : '整组全部过一遍：已学、已掌握、没学的新卡都在内，按速查表顺序，不受新卡上限影响；只排除未启用的卡，不改复习计划。');
+    return '<div class="mode-pick">' +
+      '<div class="seg mode-seg" role="group" aria-label="学习模式">' +
+        '<button type="button" class="' + (!seq ? 'active' : '') + '" data-action="study-mode" data-mode="mixed" aria-pressed="' + (!seq ? 'true' : 'false') + '">混合学习</button>' +
+        '<button type="button" class="' + (seq ? 'active' : '') + '" data-action="study-mode" data-mode="seq" aria-pressed="' + (seq ? 'true' : 'false') + '">顺序学习</button>' +
+      '</div>' +
+      (seq
+        ? '<div class="seg mode-seg sub" role="group" aria-label="顺序学习方式">' +
+            '<button type="button" class="' + (seqMode === 'plan' ? 'active' : '') + '" data-action="seq-mode" data-mode="plan" aria-pressed="' + (seqMode === 'plan' ? 'true' : 'false') + '">按计划学</button>' +
+            '<button type="button" class="' + (seqMode === 'whole' ? 'active' : '') + '" data-action="seq-mode" data-mode="whole" aria-pressed="' + (seqMode === 'whole' ? 'true' : 'false') + '">整组通背</button>' +
+          '</div>'
+        : '') +
+      '<p class="mode-hint">' + hint + '</p>' +
+    '</div>';
+  }
+
   function deckRowHTML(key) {
     var c = counts(key);
     var allN = DECK_IDS[key].length;
@@ -1069,9 +1125,21 @@
     if (c.total === 0) {
       actions = '<button class="btn ghost sm" data-action="deck" data-deck="' + key + '">选卡</button>';
     } else {
+      var seq = isSeqMode();
+      var startMode, startLabel, startAttr = '';
+      if (isWholeMode()) {
+        startMode = 'whole'; startLabel = '通背';
+      } else if (canLearn) {
+        startMode = 'learn'; startLabel = '学习';
+        if (seq) startAttr = ' data-order="seq"';
+      } else if (seq) {
+        startMode = 'whole'; startLabel = '通背';
+      } else {
+        startMode = 'drill'; startLabel = '速刷';
+      }
       actions = '<button class="btn ghost sm" data-action="deck" data-deck="' + key + '">查看</button>' +
-        '<button class="btn ghost sm" data-action="start" data-scope="' + key + '" data-mode="' + (canLearn ? 'learn' : 'drill') + '">' +
-        (canLearn ? '学习' : '速刷') + '</button>';
+        '<button class="btn ghost sm" data-action="start" data-scope="' + key + '" data-mode="' + startMode + '"' + startAttr + '>' +
+        startLabel + '</button>';
     }
     return '' +
       '<div class="deck dc-' + key + '">' +
@@ -1096,9 +1164,23 @@
     var canLearn = (all.due + all.newAvail) > 0;
     var weak = weakness().slice(0, 6);
 
-    // 首页主按钮是三个卡组一起的混合练习：动词说做什么，按钮里的数字说这一轮多少张
-    var cta = !canLearn ? '全卡速刷' : (all.due && all.newAvail) ? '开始学习' : (all.due ? '开始复习' : '学新卡');
-    var ctaMode = canLearn ? 'learn' : 'drill';
+    // 首页主按钮：动词说做什么，按钮里的数字说这一轮多少张
+    var seq = isSeqMode();
+    var cta, ctaMode, ctaCount, ctaOrder = '';
+    if (isWholeMode()) {
+      cta = '整组通背'; ctaMode = 'whole'; ctaCount = wholeIds('all').length;
+    } else if (seq) {
+      if (canLearn) {
+        cta = (all.due && all.newAvail) ? '按顺序学习' : (all.due ? '按顺序复习' : '按顺序学新卡');
+        ctaMode = 'learn'; ctaCount = all.due + all.newAvail; ctaOrder = ' data-order="seq"';
+      } else {
+        cta = '整组通背'; ctaMode = 'whole'; ctaCount = wholeIds('all').length;
+      }
+    } else {
+      cta = !canLearn ? '全卡速刷' : (all.due && all.newAvail) ? '开始学习' : (all.due ? '开始复习' : '学新卡');
+      ctaMode = canLearn ? 'learn' : 'drill';
+      ctaCount = canLearn ? all.due + all.newAvail : enabledTotal();
+    }
     var todayMeta = (today.r ? '已作答 ' + today.r + ' 次' : '还没开始') + (st > 1 ? ' · 连续 ' + st + ' 天' : '');
 
     var weakHTML = '';
@@ -1130,10 +1212,11 @@
             '<div><b>' + all.newAvail + '</b><span>新卡</span></div>' +
             '<div><b>' + wrongN + '</b><span>错题</span></div>' +
           '</div>' +
+          modePickerHTML() +
           '<div class="today-actions">' +
-            '<button class="btn primary" data-action="start" data-scope="all" data-mode="' + ctaMode + '">' +
+            '<button class="btn primary" data-action="start" data-scope="all" data-mode="' + ctaMode + '"' + ctaOrder + '>' +
               '<span>' + cta + '</span>' +
-              (canLearn ? '<span class="cta-count">' + (all.due + all.newAvail) + ' 张</span>' : '') +
+              (ctaCount > 0 ? '<span class="cta-count">' + ctaCount + ' 张</span>' : '') +
             '</button>' +
             '<button class="btn ghost" data-action="wrong-view">错题本</button>' +
           '</div>' +
@@ -1217,16 +1300,29 @@
       '</div>';
   }
 
+  function sessionName(s) {
+    if (s.scope !== 'all') return DECKS[s.scope].name;
+    if (s.mode === 'whole') return '整组通背';
+    if (s.mode === 'wrong') return '错题重练';
+    if (s.order === 'seq') return s.mode === 'learn' ? '顺序学习' : '顺序练习';
+    return '混合练习';
+  }
+
   function studyView() {
     var s = session;
     var c = CARD_BY_ID[s.queue[0]];
-    var scopeName = s.scope === 'all' ? '混合练习' : DECKS[s.scope].name;
+    var scopeName = sessionName(s);
     var tag = '';
+    var prefix = s.order === 'seq' && s.scope !== 'all' ? '顺序 · ' : '';
     if (s.mode === 'learn') {
       var cs = state.cards[c.id];
-      tag = (!cs || !cs.reps) ? '新卡' : '复习';
+      tag = prefix + ((!cs || !cs.reps) ? '新卡' : '复习');
+    } else if (s.mode === 'whole') {
+      tag = s.scope === 'all' ? '顺序' : '通背';
+    } else if (s.mode === 'wrong') {
+      tag = s.order === 'seq' ? '顺序错题' : '错题';
     } else {
-      tag = s.mode === 'wrong' ? '错题' : '速刷';
+      tag = prefix + '速刷';
     }
     var cleared = s.initial - s.queue.length;
     var pct = s.initial ? Math.round(cleared / s.initial * 100) : 0;
@@ -1276,10 +1372,10 @@
     var firstPct = s.initial ? Math.round(s.firstRight / s.initial * 100) : 0;
     var avg = s.rts.length ? s.rts.reduce(function (a, b) { return a + b; }, 0) / s.rts.length : 0;
     var missed = Object.keys(s.wrong).length;
-    var scopeName = s.scope === 'all' ? '混合练习' : DECKS[s.scope].name;
+    var scopeName = sessionName(s);
 
     var insight = '';
-    if (missed) insight = '有 ' + missed + ' 张当时是在算或没想起，已经进错题本，下一轮会先出现。';
+    if (missed) insight = '有 ' + missed + ' 张当时是在算或没想起，已经进错题本，可以再练一遍。';
     if (avg >= 3000) {
       insight += ' 平均 ' + (avg / 1000).toFixed(1) + ' 秒一张，还在演算。目标 1 秒内脱口而出。';
     } else if (avg > 0) {
@@ -1309,7 +1405,7 @@
 
   function emptyView() {
     var e = ui.empty || { scope: 'all', mode: 'learn' };
-    var name = e.scope === 'all' ? '混合练习' : DECKS[e.scope].name;
+    var name = e.scope === 'all' ? (isSeqMode() ? '顺序学习' : '混合练习') : DECKS[e.scope].name;
     var c = counts(e.scope);
     var title, body;
 
@@ -1467,6 +1563,10 @@
           '<p class="note">设为 0 就只复习旧卡。想尽快过完大九九，可以先调到 100，一天扫完。</p>' +
         '</section>' +
         '<section class="panel">' +
+          '<h2>学习模式</h2>' +
+          modePickerHTML() +
+        '</section>' +
+        '<section class="panel">' +
           '<h2>外观</h2>' +
           '<div class="seg">' + themeBtn('auto', '跟随系统') + themeBtn('light', '浅色') + themeBtn('dark', '深色') + '</div>' +
         '</section>' +
@@ -1503,7 +1603,8 @@
           '<h2>关于</h2>' +
           '<p class="note">已启用 ' + enabledTotal() + ' / ' + TOTAL + ' 张卡：大九九 ' + counts('mul').total + '、进位加法 ' + counts('add').total + '、退位减法 ' + counts('sub').total + '。只有「想起来了 / 没想起」两个键，跨天按遗忘曲线安排复习。</p>' +
           '<p class="note">大九九默认启用 11–19 × 1–9；11–19 × 11–19 的 81 张是可选扩展，在首页每个卡组的「查看」里勾选。</p>' +
-          '<p class="note">「速刷」和「错题重练」只练手，不改复习计划；只有「学习」会把卡片排进明天。</p>' +
+          '<p class="note">只有「学习」会更新复习计划；「速刷」「错题重练」「整组通背」只练手，不改复习计划，但错题和今日作答照常记录。</p>' +
+          '<p class="note">「整组通背」是整组全过：已学、已掌握和没学的新卡都算，不按到期情况或新卡上限筛卡；未启用的卡不在此列。</p>' +
           '<p class="note">语音也是内置的：所有卡共用 79 段数字音频，不联网也能读。</p>' +
           '<p class="note">整个应用只有一个 HTML 文件，双击就能打开，不需要安装。</p>' +
         '</section>' +
@@ -1557,9 +1658,12 @@
   /* ============================================================
      八、交互
      ============================================================ */
-  function startSession(scope, mode, explicitIds) {
+  function startSession(scope, mode, explicitIds, order) {
     VOICE.stop();
-    var queue = explicitIds ? shuffle(explicitIds.slice()) : buildQueue(scope, mode);
+    var ord = mode === 'whole' ? 'seq' : ((order === 'seq' || order === 'mixed') ? order : currentOrder());
+    var queue = explicitIds
+      ? (ord === 'seq' ? inCardOrder(explicitIds) : shuffle(explicitIds.slice()))
+      : buildQueue(scope, mode, ord);
     if (!queue.length) {
       session = null;
       ui.empty = { scope: scope, mode: mode };
@@ -1570,6 +1674,7 @@
     session = {
       scope: scope,
       mode: mode,
+      order: ord,
       queue: queue,
       initial: queue.length,
       answered: 0,
@@ -1648,7 +1753,8 @@
 
     s.queue.shift();
     if (!ok) {
-      var pos = Math.min(s.queue.length, s.misses[id] <= 1 ? 3 : 2);
+      /* 顺序学习：没想起的卡排到本轮最后再过一遍，不打断当前顺序 */
+      var pos = s.order === 'seq' ? s.queue.length : Math.min(s.queue.length, s.misses[id] <= 1 ? 3 : 2);
       s.queue.splice(pos, 0, id);
     }
 
@@ -1718,8 +1824,22 @@
     if (!el) return;
     var action = el.getAttribute('data-action');
 
-    if (action === 'start') {
-      startSession(el.getAttribute('data-scope'), el.getAttribute('data-mode'));
+    if (action === 'study-mode') {
+      var sm = el.getAttribute('data-mode');
+      if (sm === 'mixed' || sm === 'seq') {
+        state.settings.studyMode = sm;
+        save();
+        render(true);
+      }
+    } else if (action === 'seq-mode') {
+      var sq = el.getAttribute('data-mode');
+      if (sq === 'plan' || sq === 'whole') {
+        state.settings.seqMode = sq;
+        save();
+        render(true);
+      }
+    } else if (action === 'start') {
+      startSession(el.getAttribute('data-scope'), el.getAttribute('data-mode'), null, el.getAttribute('data-order') || undefined);
     } else if (action === 'deck') {
       VOICE.stop();
       session = null;
@@ -1823,11 +1943,11 @@
     } else if (action === 'clear') {
       clearAll();
     } else if (action === 'again') {
-      if (session) startSession(session.scope, 'drill');
+      if (session) startSession(session.scope, session.mode === 'whole' ? 'whole' : 'drill', null, session.order);
     } else if (action === 'retry-wrong') {
       if (session) {
         var ids = Object.keys(session.wrong);
-        if (ids.length) startSession(session.scope, 'drill', ids);
+        if (ids.length) startSession(session.scope, 'drill', ids, session.order);
       }
     } else if (action === 'wrong-view') {
       VOICE.stop();
