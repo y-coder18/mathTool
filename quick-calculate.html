@@ -992,7 +992,7 @@
      四、语音
      逐位数字的音频内嵌在 #voice-data；缺失或播放失败时退回系统中文语音。
      自动播放被浏览器拦截时记住位置，等下一次用户点击再继续。
-     parts 是一组要依次读出的数字，组间只停 40ms，整体按 1.2 倍速播放。
+     parts 是一组要依次读出的数字；慢/正常档按相对语速缩放停顿，快档另外压缩到 15ms。
      ============================================================ */
   var VOICE = (function () {
     var clips = {};
@@ -1004,6 +1004,8 @@
     var seq = 0;
     var synth = window.speechSynthesis || null;
     var SPEED = 1.2; // 速算节奏：慢/正常/快三档整体再快 20%
+    var GAP_MS = 40; // 正常档的组间停顿，慢档随相对倍率缩放
+    var FAST_GAP_MS = 15; // 快档额外压紧段间停顿
     var pending = null; // 被自动播放策略拦下时，记住从哪一段继续
     var ttsTimer = null;
     var noticeEl = document.getElementById('voice-notice');
@@ -1016,6 +1018,10 @@
       var r = Number(state.settings.rate);
       if (r !== 0.85 && r !== 1.15) r = 1;
       return r * SPEED;
+    }
+    function gapValue() {
+      if (Number(state.settings.rate) === 1.15) return FAST_GAP_MS;
+      return Math.max(8, Math.round(GAP_MS * SPEED / rateValue()));
     }
     function audioEl() {
       if (el) return el;
@@ -1152,7 +1158,7 @@
         var at = i++;
         one(parts[at], function () {
           if (my !== seq) return;
-          if (i < parts.length) setTimeout(next, 40);
+          if (i < parts.length) setTimeout(next, gapValue());
           else mark(false);
         }, my, function () {
           if (my !== seq) return;
@@ -1769,8 +1775,8 @@
             '<div class="seg" style="margin:0">' + rateBtn(0.85, '慢') + rateBtn(1, '正常') + rateBtn(1.15, '快') + '</div>' +
             '<button class="btn ghost sm" data-action="voice-test" style="width:100%;margin-top:10px"' + (state.settings.voice ? '' : ' disabled') + '>试听「一二 · 三 · 三六」</button>' +
           '</div>' +
-          '<p class="note">小晓音色，数字逐位读，整体按速算节奏加快；组与组之间只留很短停顿。翻面后默认只读答案，选「题目和答案」会连题一起重读；关闭朗读后，速查表和错题本的点读也会静音。</p>' +
-          '<p class="note">所有卡（含可选扩展）都由 80 段内置原声拼读：长数字会优先接上已有的两位数录音，不变速、不变调，不联网也能读。只有内置音频无法播放时，才会改用系统中文语音。自动朗读被浏览器拦截时，点一下页面即可继续。</p>' +
+          '<p class="note">小晓音色，数字逐位读，整体按速算节奏加快；慢档和正常档的段间停顿随语速缩放，快档会进一步压紧数字之间的停顿。翻面后默认只读答案，选「题目和答案」会连题一起重读；关闭朗读后，速查表和错题本的点读也会静音。</p>' +
+          '<p class="note">所有卡（含可选扩展）都由 80 段内置原声拼读：长数字会优先接上已有的两位数录音，再按所选语速整体播放，不联网也能读。只有内置音频无法播放时，才会改用系统中文语音。自动朗读被浏览器拦截时，点一下页面即可继续。</p>' +
         '</section>' +
         '<section class="panel">' +
           '<h2>学习数据</h2>' +
