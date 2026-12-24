@@ -658,6 +658,9 @@
     if (withAnswer) p.push(sayAnswerText(c));
     return p;
   }
+  /* 设置页试听固定演示 11 × 19 = 209：标签和实际播放共用这张卡 */
+  var VOICE_DEMO_ID = 'mul-11-19';
+  function voiceDemoParts() { return cardParts(CARD_BY_ID[VOICE_DEMO_ID], true); }
 
   var DECK_IDS = {};
   DECK_KEYS.forEach(function (k) {
@@ -1732,6 +1735,7 @@
     var today = getDay(ymd());
     var st = streak();
     var revealSpeak = state.settings.revealSpeak === 'full' ? 'full' : 'answer';
+    var demo = CARD_BY_ID[VOICE_DEMO_ID];
     function themeBtn(v, label) {
       return '<button class="' + (theme === v ? 'active' : '') + '" data-action="theme" data-theme="' + v + '">' + label + '</button>';
     }
@@ -1762,7 +1766,7 @@
         '<section class="panel">' +
           '<h2>语音</h2>' +
           '<div class="setting-row">' +
-            '<div><div class="setting-label">朗读</div><div class="setting-desc">逐位读数字，例如 12 × 3 读「一二 · 三」</div></div>' +
+            '<div><div class="setting-label">朗读</div><div class="setting-desc">逐位读数字，例如 ' + demo.left + ' × ' + demo.right + ' 读「' + sayParts(demo).join(' · ') + '」</div></div>' +
             '<button class="switch" role="switch" aria-checked="' + (state.settings.voice ? 'true' : 'false') + '" data-action="toggle-voice" aria-label="朗读"></button>' +
           '</div>' +
           '<div class="setting-row">' +
@@ -1777,7 +1781,7 @@
           '<div class="setting-row" style="display:block;border-bottom:0;padding-bottom:0">' +
             '<div class="setting-label" style="margin-bottom:8px">语速</div>' +
             '<div class="seg" style="margin:0">' + rateBtn(0.85, '慢') + rateBtn(1, '正常') + rateBtn(1.15, '快') + '</div>' +
-            '<button class="btn ghost sm" data-action="voice-test" style="width:100%;margin-top:10px"' + (state.settings.voice ? '' : ' disabled') + '>试听「一二 · 三 · 三六」</button>' +
+            '<button class="btn ghost sm" data-action="voice-test" style="width:100%;margin-top:10px"' + (state.settings.voice ? '' : ' disabled') + '>试听「' + voiceDemoParts().join(' · ') + '」</button>' +
           '</div>' +
         '</section>' +
         '<section class="panel">' +
@@ -2136,10 +2140,10 @@
           rateBtns[ri].classList.toggle('active', rateBtns[ri] === el);
         }
         save();
-        if (state.settings.voice) VOICE.play(cardParts(CARD_BY_ID['mul-12-3'], true));
+        if (state.settings.voice) VOICE.play(voiceDemoParts());
       }
     } else if (action === 'voice-test') {
-      if (state.settings.voice) VOICE.play(cardParts(CARD_BY_ID['mul-12-3'], true));
+      if (state.settings.voice) VOICE.play(voiceDemoParts());
     } else if (action === 'clear') {
       clearAll();
     } else if (action === 'again') {
