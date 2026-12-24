@@ -16,6 +16,7 @@
     --ink: #18181b;
     --ink-2: #3f3f46;
     --muted: #52525b;
+    --cue: #8b8b96;
     --line: #e6e5e1;
     --line-2: #d4d2cd;
     --accent: #4338ca;
@@ -29,6 +30,7 @@
     --ink: #f4f4f5;
     --ink-2: #d4d4d8;
     --muted: #b4b4bd;
+    --cue: #7c7c88;
     --line: #28282c;
     --line-2: #3f3f46;
     --accent: #a5b4fc;
@@ -295,7 +297,8 @@
   .eq .op { color: var(--muted); font-weight: 500; }
   .eq .blank { color: var(--muted); opacity: .72; font-weight: 600; }
   .card[data-action] { cursor: pointer; }
-  .eq .ans { color: var(--accent); }
+  .eq .ans, .eq .focus-digit { color: var(--accent); }
+  .eq .ans-carry, .eq .borrow-cue { color: var(--cue); font-weight: 500; }
   .card-hint { margin: 0; font-size: 12px; color: var(--muted); }
 
   /* 卡片右上角的喇叭：只重听，不翻面 */
@@ -1492,7 +1495,14 @@
     var cleared = s.initial - s.queue.length;
     var pct = s.initial ? Math.round(cleared / s.initial * 100) : 0;
     var dotClass = s.scope === 'all' ? 'dc-all' : 'dc-' + s.scope;
-    var shown = s.flipped ? (c.pre + c.ans) : (c.pre + '?');
+    var focusClass = s.flipped && (c.deck === 'add' || c.deck === 'sub') ? ' class="focus-digit"' : '';
+    var leftHTML = c.deck === 'sub'
+      ? '<span class="minuend"><span class="borrow-cue">' + Math.floor(c.left / 10) +
+        '</span><span class="ones-digit' + (s.flipped ? ' focus-digit' : '') + '">' + (c.left % 10) + '</span></span>'
+      : '<span' + focusClass + '>' + c.left + '</span>';
+    var answerHTML = '<span class="ans">' +
+      (c.deck === 'add' ? '<span class="ans-carry">' + c.pre + '</span>' + c.ans : c.pre + c.ans) +
+      '</span>';
 
     return '' +
       '<div class="page study">' +
@@ -1508,11 +1518,11 @@
             ? '<button type="button" class="card-speak" data-action="speak" data-q="' + sayParts(c).join(' ') + '" data-a="' + sayAnswerText(c) + '" aria-label="重听这张卡" title="重听这张卡（S）">' + ICON.sound + '</button>'
             : '') +
           '<div class="eq">' +
-            '<span>' + c.left + '</span>' +
+            leftHTML +
             '<span class="op">' + DECKS[c.deck].op + '</span>' +
-            '<span>' + c.right + '</span>' +
+            '<span' + focusClass + '>' + c.right + '</span>' +
             '<span class="op">=</span>' +
-            (s.flipped ? '<span class="ans">' + shown + '</span>' : '<span class="blank">' + shown + '</span>') +
+            (s.flipped ? answerHTML : '<span class="blank">' + c.pre + '?</span>') +
           '</div>' +
           '<p class="card-hint">' + (s.flipped ? '算出来的也算没想起' : '先回忆，不要算') + '</p>' +
         '</main>' +
